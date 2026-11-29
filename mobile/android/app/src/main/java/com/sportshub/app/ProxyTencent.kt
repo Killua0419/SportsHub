@@ -176,6 +176,97 @@ object ProxyTencent {
         return out
     }
 
+    /* 足球球队级双栏统计：teamStats[{leftVal,rightVal,text}] → [{label, home, away}] */
+    private fun footballTeamStats(teamStats: JSONArray?): JSONArray {
+        val out = JSONArray()
+        teamStats ?: return out
+        for (i in 0 until teamStats.length()) {
+            val s = teamStats.optJSONObject(i) ?: continue
+            val label = s.optString("text", "")
+            if (label.isBlank()) continue
+            out.put(JSONObject().apply {
+                put("label", label)
+                put("home", if (!s.isNull("leftVal")) s.optString("leftVal", "") else "")
+                put("away", if (!s.isNull("rightVal")) s.optString("rightVal", "") else "")
+            })
+        }
+        return out
+    }
+
+    /* 近况明细行 [日期,赛事,主队,比分,客队] → 对指定队的胜平负与比分 */
+    private fun fbRowResult(row: JSONArray?, teamName: String): JSONObject? {
+        row ?: return null
+        val date = row.optString(0, ""); val comp = row.optString(1, "")
+        val home = row.optString(2, ""); val score = row.optString(3, ""); val away = row.optString(4, "")
+        if (score.isBlank() || !Regex("^\\d+\\s*[-:]\\s*\\d+").containsMatchIn(score)) return null
+        val parts = score.split(Regex("[-:]")).mapNotNull { it.trim().toIntOrNull() }
+        if (parts.size < 2) return null
+        val h = parts[0]; val a = parts[1]
+        val isHome = home == teamName
+        val gf = if (isHome) h else a; val ga = if (isHome) a else h
+        val wdl = if (gf > ga) "w" else if (gf == ga) "d" else "l"
+        return JSONObject().apply {
+            put("date", date); put("comp", comp); put("home", home); put("away", away)
+            put("score", score); put("wdl", wdl); put("gf", gf); put("ga", ga)
+        }
+    }
+
+    /* finishMatches：主/客各一块 {head:[{badge,teamId,text}], rows:[[...]]} → 双方近 N 场明细 + W/D/L 序列 */
+    private fun footballRecent(finish: JSONArray?, homeName: String, awayName: String, homeId: String, awayId: String): JSONObject {
+        val out = JSONObject().apply {
+            put("home", JSONObject().apply { put("form", JSONArray()); put("recent", JSONArray()) })
+            put("away", JSONObject().apply { put("form", JSONArray()); put("recent", JSONArray()) })
+        }
+        finish ?: return out
+        for (i in 0 until finish.length()) {
+            val block = finish.optJSONObject(i) ?: continue
+            val head0 = block.optJSONArray("head")?.optJSONObject(0) ?: JSONObject()
+            val tName = head0.optString("badge", "")
+            val tId = head0.opt("teamId")?.toString() ?: ""
+            var side: String? = null
+            if (tId.isNotBlank()) side = when (tId) { homeId -> "home"; awayId -> "away"; else -> null }
+            if (side == null) side = when (tName) { homeName -> "home"; awayName -> "away"; else -> null }
+            val s = side ?: continue
+            val rows = mutableListOf<JSONObject>()
+            block.optJSONArray("rows")?.let {
+                for (r in 0 until it.length()) fbRowResult(it.optJSONArray(r), tName)?.let { rows.add(it) }
+            }
+            val blockObj = out.getJSONObject(s)
+            blockObj.put("recent", JSONArray(rows))
+            val form = JSONArray(); rows.forEach { form.put(it.optString("wdl")) }
+            blockObj.put("form", form)
+        }
+        return out
+    }
+
+    /* 历史交锋：historyVs.rows [[日期,赛事,主队,比分,客队]] */
+    private fun footballH2h(vs: JSONObject?): JSONArray {
+        val out = JSONArray()
+        val rows = vs?.optJSONArray("rows") ?: return out
+        for (i in 0 until rows.length()) {
+            val r = rows.optJSONArray(i) ?: continue
+            out.put(JSONObject().apply {
+                put("date", r.optString(0, "")); put("comp", r.optString(1, ""))
+                put("home", r.optString(2, "")); put("score", r.optString(3, "")); put("away", r.optString(4, ""))
+            })
+        }
+        return out
+    }
+
+    /* 由近 N 场明细汇总赛季战绩串（胜-平-负），供上游 record 为空时兜底 */
+    private fun fbRecord(recent: JSONArray?): String {
+        val rows = recent ?: return ""
+        if (rows.length() == 0) return ""
+        var w = 0; var d = 0; var l = 0
+        for (i in 0 until rows.length()) {
+            when (rows.optJSONObject(i)?.optString("wdl")) { "w" -> w++; "d" -> d++; "l" -> l++ }
+        }
+        return "${w}胜${d}平${l}负"
+    }
+
+    /* 排名：兼容空串与纯文本 */
+    private fun fbRank(v: Any?): String = v?.toString()?.trim().orEmpty()
+
     private fun rankStandings(data: JSONObject, sport: String): JSONArray {
         val flat = mutableListOf<JSONObject>()
         fun pushItem(item: Any?) {
@@ -391,6 +482,12 @@ object ProxyTencent {
 
         var roster = JSONArray()
         var plays = JSONArray()
+        var teamStats = JSONArray()
+        var h2h = JSONArray()
+        var recent = JSONObject().apply {
+            put("home", JSONObject().apply { put("form", JSONArray()); put("recent", JSONArray()) })
+            put("away", JSONObject().apply { put("form", JSONArray()); put("recent", JSONArray()) })
+        }
         if (cfg.sport == "basketball" && stat.optJSONObject("playerStats") != null) {
             val ps = stat.optJSONObject("playerStats")!!
             val list = basketballRoster(hName, hId, ps.optJSONArray("left")) +
@@ -399,6 +496,9 @@ object ProxyTencent {
         } else if (cfg.sport == "football") {
             roster = JSONArray(footballRoster(stat.optJSONArray("squard"), stat.optJSONObject("bench"), hName, aName, hId, aId))
             plays = footballEvents(stat.optJSONArray("footballEvents"))
+            teamStats = footballTeamStats(stat.optJSONArray("teamStats"))
+            recent = footballRecent(stat.optJSONArray("finishMatches"), hName, aName, hId, aId)
+            h2h = footballH2h(stat.optJSONObject("historyVs"))
         }
 
         // CBA：腾讯无动作流，回退官网数据站（AES 解密）补中文动作流/名单/队标队色
@@ -423,16 +523,37 @@ object ProxyTencent {
             } catch (_: Throwable) { }
         }
 
+        // CBA 官网事件流仍为空时：直播吧文字直播缓存兜底回合动作流（不覆盖官网已有事件）
+        if (plays.length() == 0) {
+            try {
+                val zbPlays = ProxyOther.zbFallbackPlays(hName, aName)
+                if (zbPlays.length() > 0) plays = zbPlays
+            } catch (_: Throwable) { }
+        }
+
         val homeR = JSONArray(); val awayR = JSONArray()
         for (i in 0 until roster.length()) {
             val r = roster.getJSONObject(i)
             when (r.optString("team")) { hName -> homeR.put(r); aName -> awayR.put(r) }
         }
+        val homeRecent = recent.optJSONObject("home")?.optJSONArray("recent") ?: JSONArray()
+        val awayRecent = recent.optJSONObject("away")?.optJSONArray("recent") ?: JSONArray()
+        val homeRecord = ti.opt("leftRecord")?.toString()?.trim().orEmpty().ifBlank { fbRecord(homeRecent) }
+        val awayRecord = ti.opt("rightRecord")?.toString()?.trim().orEmpty().ifBlank { fbRecord(awayRecent) }
         homeObj.put("roster", homeR)
+        homeObj.put("rank", fbRank(ti.opt("leftRank")))
+        homeObj.put("record", homeRecord)
+        homeObj.put("form", recent.optJSONObject("home")?.optJSONArray("form") ?: JSONArray())
+        homeObj.put("recent", homeRecent)
         awayObj.put("roster", awayR)
+        awayObj.put("rank", fbRank(ti.opt("rightRank")))
+        awayObj.put("record", awayRecord)
+        awayObj.put("form", recent.optJSONObject("away")?.optJSONArray("form") ?: JSONArray())
+        awayObj.put("recent", awayRecent)
         val out = JSONObject()
         b.keys().forEach { out.put(it, b.opt(it)) }
         out.put("roster", roster); out.put("plays", plays); out.put("shots", JSONArray())
+        out.put("teamStats", teamStats); out.put("h2h", h2h)
         out.put("home", homeObj); out.put("away", awayObj)
         return out
     }

@@ -54,6 +54,9 @@ class MainActivity : Activity() {
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
                 val uri = request?.url ?: return null
                 val host = uri.host ?: return null
+                /* 账号注册 / 登录 / 同步由 WebView 直连云端代理：原生层拿不到 POST body，也无账号路由，
+                   一律放行交系统网络栈，避免被本地赛事代理误回 404。 */
+                if (uri.path?.startsWith("/proxy/account/") == true) return null
                 // 仅拦截本地代理回环地址（默认端口 8787）；其余资源放行走系统网络栈
                 val isLoopback = host == "127.0.0.1" || host == "localhost" || host == "::1"
                 if (!isLoopback) return null

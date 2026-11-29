@@ -40,9 +40,14 @@ object ProxyCore {
         "dqData" to "https://www.dongqiudi.com/data",
         "zbRank" to "https://data.zhibo8.cc/manage/public/app.php?_url=/basketball/paihang",
         "zbTop" to "https://data.zhibo8.cc/manage/public/app.php?_url=/nba/league_top_data",
+        "zbHome" to "https://www.zhibo8.cc/",
+        "zbLive" to "https://dingshi4m.qiumibao.com",
         "wstMatches" to "https://matches.snooker.web.gc.wstservices.co.uk/v2",
         "wstRankings" to "https://rankings.snooker.web.gc.wstservices.co.uk/v2",
-        "wstImg" to "https://images.gc.wstservices.co.uk/fit-in/700x700/"
+        "wstImg" to "https://images.gc.wstservices.co.uk/fit-in/700x700/",
+        "greenBase" to "https://snookergreen.com",
+        "cflBase" to "https://api.cfl-china.cn/frontweb/api",
+        "cflReferer" to "https://www.cfl-china.cn/"
     )
 
     /** 腾讯：前端 leagueId → competitionId + 运动类型；cid 为空表示该赛事腾讯侧暂无公开赛程流 */
@@ -133,6 +138,20 @@ object ProxyCore {
         val r = httpGet(url, referer ?: "https://www.dongqiudi.com/", "text/html,*/*")
         if (r.status !in 200..299) throw ProxyException("upstream HTTP ${r.status}")
         return r.body
+    }
+
+    /* ----------------------------- HTTP 短缓存 ----------------------------- */
+
+    private data class HttpCacheEntry(val at: Long, val result: HttpResult)
+    private val httpCache = ConcurrentHashMap<String, HttpCacheEntry>()
+
+    /** 按 URL 内存短缓存上游响应；仅缓存 2xx，错误响应不回写。对齐 Node 代理 ESPN 短缓存。 */
+    fun cachedHttp(key: String, ttl: Long, loader: () -> HttpResult): HttpResult {
+        val hit = httpCache[key]
+        if (hit != null && System.currentTimeMillis() - hit.at < ttl) return hit.result
+        val r = loader()
+        if (r.status in 200..299) httpCache[key] = HttpCacheEntry(System.currentTimeMillis(), r)
+        return r
     }
 
     /** CBA data-server POST（AES 解密在 decryptCba 内完成）；返回 JSONObject 或 JSONArray。 */
