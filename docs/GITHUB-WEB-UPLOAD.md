@@ -1,97 +1,105 @@
-# GitHub 网页版更新步骤（0.3.0 同版号重打包）
+# 0.4.1 上传 GitHub 操作指南（网页版，无需 Git 命令）
 
-前提：仓库里已上传过 0.3.0 源码，且已发过 `v0.3.0` Release。本次**不升版本号**，只做两件事：
+全程在浏览器里完成，两件事：**上传源码**、**发 Release 挂安装包**。
 
-1. **覆盖仓库源码**（把 `github-upload/SportsHub/` 里的改动文件重新传一遍，同名覆盖，历史提交保留）。
-2. **替换 `v0.3.0` Release 的附件**（先删旧附件，再上传本次重新打的二进制；tag 保持不变）。
+---
 
-全程浏览器网页操作，不需要本机装 Git。源码进仓库，exe/zip/apk 只挂 Release 附件。
+## 一、准备
 
-## 0. 本次准备清单
+1. 把 `SportsHub-0.4.1-src.zip` 解压，得到 `SportsHub` 文件夹。
+2. 里面应该是这些内容（先点开核对一眼）：
 
-### 本地源码目录（覆盖上传）
+```
+SportsHub/
+├─ 赛事中心.html            ← 前端唯一真源，581,348 B
+├─ README.md
+├─ .gitignore
+├─ check_syntax.js
+├─ docs/
+│   ├─ CHANGELOG.md
+│   └─ GITHUB-WEB-UPLOAD.md
+├─ app-release/
+│   ├─ pc/   main.js / preload.js / proxy.js / package.json
+│   └─ mobile/   android/ （Kotlin 源码 + Gradle 配置）
+└─ proxy/    server.js / start-proxy.bat
+```
 
-`github-upload/SportsHub/`，顶层直接是 `web/ proxy/ pc/ mobile/ docs/ README.md .gitignore`，已剔除 `node_modules`、`build`、`.gradle`、`local.properties`、二进制与密钥。
-
-### 本轮相对上一次 0.3.0 变动的文件（上传后重点核对）
-
-| 路径 | 变更 |
-| --- | --- |
-| `web/赛事中心.html` | 足球技术统计队头（队徽＋队名）、全站比赛详情吸顶条、名单赛季口径按队匹配修复 |
-| `pc/resources/赛事中心.html` | 同上（桌面壳内嵌副本） |
-| `mobile/android/app/src/main/assets/index.html` | 同上（安卓壳内嵌副本） |
-| `docs/CHANGELOG.md` | 新增「名单赛季口径修复」「比赛详情吸顶条与统计队头」「足球球位显示（评估结论：不做）」 |
-| `docs/GITHUB-WEB-UPLOAD.md` | 本文件（0.3.0 重发步骤） |
-
-版本相关文件**不变**：`pc/package.json` 仍 0.3.0，`mobile/android/app/build.gradle` 仍 versionCode 4 / versionName "0.3.0"。
-根壳与三个公开壳副本 MD5 完全一致（`A44497E0C2D3F2296D8F43B5BB3373FE`），可作上传后的一致性判据。
-
-### 本次二进制产物（挂 `v0.3.0` Release 附件）
+3. 安装包（Release 附件）单独放着，共 4 个：
 
 | 文件 | 大小 | 用途 |
 | --- | --- | --- |
-| `releases/pc/SportsHub Setup 0.3.0.exe` | ~75.2 MB | NSIS 安装包（可选安装目录、建桌面快捷方式） |
-| `releases/pc/SportsHub 0.3.0.exe` | ~74.9 MB | 单文件便携版，双击即用 |
-| `releases/pc/SportsHub-0.3.0-pc.zip` | ~109.2 MB | 绿色免安装压缩包（解压即用） |
-| `releases/mobile/SportsHub-0.3.0-mobile.apk` | ~1.34 MB | 安卓安装包（debug 签名，versionCode 4） |
-| `github-upload/SportsHub-0.3.0-src.zip` | ~4.3 MB | 源码整包（不含依赖，克隆不便时的备用） |
+| `SportsHub-Setup-0.4.1.exe` | 约 74.9 MB | 安装版（可选安装目录） |
+| `SportsHub-0.4.1-portable.exe` | 约 74.7 MB | 便携版，双击即用不写注册表 |
+| `SportsHub-0.4.1-pc.zip` | 约 103 MB | 绿色解压包，解压后跑 `SportsHub.exe` |
+| `SportsHub-0.4.1.apk` | 约 0.24 MB | 安卓安装包（自带本地代理，无需电脑） |
 
-`releases/pc/win-unpacked/` 是解包目录，不要上传。
+---
 
-## 1. 更新仓库源码（同名覆盖）
+## 二、上传源码（覆盖旧版）
 
-1. 浏览器打开仓库主页。
-2. 点 **Add file** → **Upload files**。
-3. 打开本地 `github-upload/SportsHub/`，把里面的内容拖进上传区（拖 `web`、`pc`、`mobile`、`proxy`、`docs`、`README.md`、`.gitignore`，不要把外层 `SportsHub` 整个套进去）。
-4. 同名文件会显示为 modified（覆盖），新文件显示 added。文件多可分批传。
-5. 页面底部 **Commit changes**：
-   - 标题：`chore: 0.3.0 重打包（名单赛季口径 + 详情吸顶条 + 统计队头）`
-   - 描述：`同版号重打包：足球统计队头、全站详情吸顶条、名单赛季数据按队匹配简称；版本号维持 0.3.0。`
-   - 选 **Commit directly to the main branch**。
+1. 打开仓库主页（`https://github.com/你的账号/你的仓库`）。
+2. 点右上 **Add file → Upload files**。
+3. 打开解压出来的 `SportsHub` 文件夹，**全选里面的内容**（不是选 SportsHub 文件夹本身），拖进网页虚线框。
+   - 拖文件夹是支持的：`app-release`、`docs`、`proxy` 会整目录上传，层级保持原样。
+   - 已有同名文件会提示覆盖，选择覆盖即可。
+4. 页面下方 Commit changes：
+   - 提交信息填 `0.4.1: 可观看按钮截断/我的页隐藏登录/赛程并发取数提速`
+   - 选 Commit directly to the `main` branch
+   - 点绿色 **Commit changes**
+5. 等进度条走完（103 MB 的安装包**不要**在这一步上传，源码只有 5 MB 左右，很快）。
 
-> 网页上传**只覆盖不删除**。本轮没有删文件，无需手动 Delete file。
+### 上传后核对
 
-## 2. 核对仓库内容
+在仓库根目录应该能看到 `赛事中心.html`、`README.md`、`docs`、`app-release`、`proxy` 五项。点进 `app-release/pc`，四个文件都在；点进 `app-release/mobile`，能看到 `android` 目录。
 
-- `web/赛事中心.html` 打开后搜 `det-sticky`，能命中（说明吸顶条代码已进仓库）。
-- `pc/package.json` 仍 `"version": "0.3.0"`；`mobile/android/app/build.gradle` 仍 `versionCode 4`、`versionName "0.3.0"`。
-- 目录里**没有** `node_modules/`、`build/`、`.gradle/`、`local.properties`、`*.exe/*.zip/*.apk`。
+---
 
-## 3. 替换 v0.3.0 Release 附件
+## 三、发 Release（挂 4 个安装包）
 
-> 已发布 Release 的附件不能直接覆盖同名上传，必须**先删后传**。
+1. 仓库右侧 **Releases** → **Create a new release**（或地址栏直接进 `/releases/new`）。
+2. 填写：
+   - **Choose a tag**：输入 `v0.4.1`，点 “Create new tag: v0.4.1 on publish”
+   - **Target**：`main`
+   - **Release title**：`赛事中心 Sports Hub v0.4.1`
+   - **Describe this release**：粘贴下面这段
 
-1. 仓库主页右侧点 **Releases**，进入 `v0.3.0`。
-2. 点右上 **Edit release**。
-3. 在附件（Assets）列表里逐个点垃圾桶图标，删除旧的四件：`SportsHub Setup 0.3.0.exe`、`SportsHub 0.3.0.exe`、`SportsHub-0.3.0-pc.zip`、`SportsHub-0.3.0-mobile.apk`。
-4. 保持 **Tag** 不动（仍是 `v0.3.0`），在 **Attach binaries** 区把本次新产物拖进去（此时同名已无冲突）：
-   - `SportsHub Setup 0.3.0.exe`
-   - `SportsHub 0.3.0.exe`
-   - `SportsHub-0.3.0-pc.zip`
-   - `SportsHub-0.3.0-mobile.apk`
-5. 可顺手把 Release 说明补一段本轮改动（见 `docs/CHANGELOG.md` 的「0.3.0 · 2026-11-29 同版号重打包」一节）。
-6. 点 **Update release**。
+```
+打磨23：三处修复
 
-> 若想保留旧 0.3.0 二进制做对照：不要删附件，改为新建 tag（如 `v0.3.0-build2`）发新 Release 挂新产物，旧 `v0.3.0` 保持不动。两种做法二选一，不要在同一 Release 里留两套同名文件（GitHub 会拒绝重名）。
+1. 详情页「可观看」站点行：PC 端宽度不足导致最后一个站点按钮被裁成半截空框，已改为自动换行显示，7 个站点按钮完整可见。
+2. 「我的」页暂时隐藏登录/注册表单：只保留访客卡片、关注、浏览历史与偏好；账号与云端同步逻辑保留，需要时一个开关即可恢复。
+3. 赛程页并发取数提速：各数据源由串行改为并发，首屏先出骨架再渐进填充。冷缓存首次进入首个联赛块 2.6–5 秒（原 25–35 秒），20 秒内可到 11–13 个联赛块；二次进入 3 秒全量。
 
-## 4. 验证下载后可用
+安装包说明
+- SportsHub-Setup-0.4.1.exe：Windows 安装版（可自选安装目录）
+- SportsHub-0.4.1-portable.exe：Windows 便携版，双击即用
+- SportsHub-0.4.1-pc.zip：Windows 绿色解压包，解压后运行 SportsHub.exe
+- SportsHub-0.4.1.apk：安卓安装包
 
-- **Web**：浏览器打开 `web/赛事中心.html`，进任一比赛详情向下滚动，看顶部吸顶条（返回行＋双方队名＋比分＋比赛时间）；足球详情看「实时技术统计」上方的队徽队名。
-- **PC**：装 `SportsHub Setup 0.3.0.exe`（或直接跑便携 exe / 解压 zip 里的 `SportsHub.exe`）；源码方式为 `cd pc && npm install && npm start`。
-- **安卓**：装 `SportsHub-0.3.0-mobile.apk`（需允许未知来源）；源码方式用 Android Studio 打开 `mobile/android/` 或 `./gradlew assembleRelease`。
-- **代理**：需要国内源时 `cd proxy && node server.js`，默认 `http://127.0.0.1:8787`。
+Windows 内嵌数据代理会随软件自动启动（默认 127.0.0.1:8787，被占用时自动切 8788）。
+```
 
-## 5. 常见问题
+3. 把 4 个安装包拖进 **Attach binaries** 区域（一次可拖多个，单个上限 2 GB，没问题）。
+4. 等 4 个附件都显示成链接（`pc.zip` 最大，传得久一点）。
+5. 点 **Publish release**。
 
-- **上传后仍是旧内容？** 核对路径层级：`web/赛事中心.html` 必须正好落在仓库 `web/` 下；提交后点开文件搜 `det-sticky` 确认。
-- **附件传不动（大文件）？** `SportsHub-0.3.0-pc.zip` 约 109 MB，网页拖拽易超时。可改用命令行补传：`gh release upload v0.3.0 "SportsHub-0.3.0-pc.zip" --clobber`（需已 `gh auth login`），或先挂安装包＋便携版＋APK，绿色包稍后补。
-- **同名附件上传报冲突？** 说明第 3 步旧附件没删干净，回 Edit release 删除后再传。
-- **`gh` 单文件覆盖**：`gh release upload v0.3.0 <文件> --clobber`，效果等同网页删了再传。
-- **依赖不入库**：`node_modules`、`.gradle`、`build` 均已被 `.gitignore` 与源码包剔除；拉代码后 PC 需 `npm install`。
-- **密钥**：`*.keystore/*.jks` 禁止入库；当前 APK 为 debug 签名，正式发布前换自有 release 密钥。
+发布后页面会呈现：左侧自动生成的源码 zip/tar.gz，下方是你传的 4 个附件。
 
-## 6. 版本号约定（后续沿用）
+---
 
-- 优化阶段**先不打包**，等明确下达打包命令再出二进制。
-- 版本号按更新体量定级：修订/小改动 → 第三位（patch，如 0.3.1）；功能/联赛级更新 → 第二位（minor，如 0.4.0）；整体体制/架构重构 → 第一位（major，如 1.0.0）。
-- 同版号重打包（如本轮的 0.3.0 → 0.3.0 重发）：沿用第 1～3 节，Release 附件先删后传；若需保留旧二进制，则另建 tag（如 `v0.3.0-build2`）。
+## 四、常见问题
+
+**上传时报 “Yowza, that’s a big file”**
+说明把安装包拖进了源码上传区。源码仓库只放代码；安装包走 Release 附件。
+
+**上传后中文文件名乱码或丢失**
+GitHub 网页上传对中文名是支持的。若有文件没上去，单独再传一次该文件即可。
+
+**想改 Release 描述或补附件**
+进 Releases → 点该版本 → 右上 Edit release，改完 Update release；附件可直接追加。
+
+**要不要传 node_modules / dist**
+不要。已在 `.gitignore` 中排除，源码包也没带。
+
+**APK 想自己重新打**
+需要 JDK 17 + Android SDK（build-tools 34 + platform android-34），`cd app-release/mobile/android` 后执行 `powershell -File build.ps1 -Jdk "…\jdk17" -Sdk "…\sdk"`，产物在 `build\SportsHub-0.4.1.apk`；脚本走 aapt2+javac+d8+zipalign+apksigner，不依赖 Gradle。

@@ -1,0 +1,43 @@
+{
+  "name": "sportshub-pc",
+  "version": "0.4.1",
+  "description": "赛事中心 PC 桌面壳（Electron）",
+  "main": "main.js",
+  "author": "SportsHub",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.sportshub.pc",
+    "productName": "SportsHub",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "proxy.js",
+      "package.json",
+      "resources/**/*"
+    ],
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "shortcutName": "赛事中心",
+      "artifactName": "SportsHub-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "SportsHub-${version}-portable.${ext}"
+    },
+    "compression": "maximum"
+  }
+}

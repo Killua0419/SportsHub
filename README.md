@@ -1,67 +1,69 @@
-# 赛事中心 Sports Hub
+# 赛事中心 · Sports Hub
 
-跨端体育赛事信息应用（v0.3.0）：单文件原生 JS 页面 + Electron 桌面壳 + 安卓 WebView 壳，数据经统一适配层多源接入。
-
-覆盖篮球（NBA / CBA / NCAA / WNBA / WCBA）、足球（英超 / 西甲 / 意甲 / 德甲 / 中超 / 城市联赛 / 欧冠 / 日职联 / 世界杯）、网球（WTA / ATP / 美网 / 温网 / 法网）、桌球、电竞（英雄联盟 / Dota2 / 王者荣耀 / CS2 / 穿越火线 / 守望先锋 2 等）。
+多端体育赛事聚合客户端：一个单文件前端 + 两个原生壳（PC Electron / Android WebView），加一个本地数据代理。
 
 ## 目录结构
 
 ```
-SportsHub/
-├── web/                  # 单文件响应式页面（数据源，PC / 手机壳都引用同源副本）
-│   └── 赛事中心.html
-├── proxy/                # 本地/云端代理服务（Node 零依赖，转发不开放 CORS 的公开源）
-│   └── server.js
-├── pc/                   # PC 端：Electron 桌面壳工程
-├── mobile/android/       # 手机端：原生 WebView 混合壳 Android 工程
-├── docs/                 # 架构说明、更新日志、GitHub 上传方案
-├── releases/             # 打包产物（exe / zip / apk），大二进制不进 git，走 Release 附件
-└── .gitignore
+赛事中心.html                  前端唯一真源（内嵌全部样式/脚本/多语言）
+app-release/pc/                PC 端 Electron 壳
+    main.js                    主进程：窗口、内嵌代理自启、观看页白名单新窗口
+    preload.js                 暴露 window.__sportsHubShell（ensureProxy / openWatch）
+    proxy.js                   内嵌代理服务实现（导出 startProxy(port)）
+    package.json               依赖与 electron-builder 打包配置
+app-release/mobile/android/    安卓端独立壳（WebView + 自带本地代理，无 Gradle 也可构建）
+    app/src/main/assets/       前端副本 index.html + 代理脚本（proxy-mobile.js 由 proxy.js 生成）
+    app/src/main/java/         MainActivity.java / ProxyService.java（127.0.0.1:8787 转发 + CBA 解密）
+    build.ps1                  aapt2 + javac + d8 + zipalign + apksigner 全链路构建脚本
+proxy/server.js                独立代理服务（等同 proxy.js），可手动 node server.js
+proxy/start-proxy.bat          Windows 手动拉起代理
+check_syntax.js                前端脚本块语法自检：node check_syntax.js
 ```
 
-## 三端关系
+## 数据代理
 
-| 端 | 形态 | 说明 |
-| --- | --- | --- |
-| Web 原型 | 单文件 HTML | hash 路由、原生 JS、内联三语（简中/繁中/英文），浏览器直接打开 |
-| PC | Electron 桌面壳 | 加载本地页面；主进程内嵌拉起本地代理，宽屏窗口 |
-| 手机 | WebView 混合壳 APK | 系统 WebView 离线加载本地资源，不常驻后台；界面复用响应式布局 |
+前端在 `file://` 下受 CORS 限制，所有官网直连请求统一走本机代理：
 
-## 本地运行
+- 默认 `http://127.0.0.1:8787`，被占用时 PC 壳自动切 `8788`
+- 探活：`GET http://127.0.0.1:8787/` → `{ok:true,service:"sports-hub-proxy"}`
+- PC 端启动即自启，无需手动跑 bat；手机端不依赖电脑，App 内自带 `ProxyService` 监听 127.0.0.1:8787（被占用时退 8788，并通过 `?proxyPort=` 告知前端），数据解析逻辑随前端脚本一起跑在 WebView 里
 
-- **Web**：浏览器直接打开 `web/赛事中心.html`。
-- **代理**（需代理的国内源）：Node 18+，无需 `npm install`：
-  ```bash
-  cd proxy
-  node server.js          # 默认 http://127.0.0.1:8787
-  ```
-- **PC**：
-  ```bash
-  cd pc
-  npm install
-  npm start               # 开发预览
-  ```
-- **安卓**：用 Android Studio 打开 `mobile/android/`，或命令行 `./gradlew assembleRelease` 出 APK。
+## 构建
 
-## 数据源与适配层
+PC（Windows x64，产物在 `app-release/pc/dist/`）：
 
-| 适配器 | 数据源 | 覆盖范围 | 取数方式 |
-| --- | --- | --- | --- |
-| EspnAdapter | ESPN 公开 API | NBA、WNBA、NCAA 等 | 直连 |
-| ProxyAdapter | 本地代理回退 | WCBA 等旧官网源 | 经代理转发 |
-| TencentAdapter | 本地代理转发腾讯体育 | CBA、五大联赛 / 欧冠 / 日职联、WTA / ATP / 大满贯 | 经代理转发 |
+```bash
+cd app-release/pc
+npm install
+npx electron-builder --win --x64
+```
 
-- 所有数据经 `SportsProvider` 统一出口；新增数据源只加 Adapter，不改视图。
-- 赛程首页经代理聚合端点 `/proxy/games/all` 单条拉取、内部并发多源去重，ESPN 后台回填；二级内存缓存 + 半龄静默刷新。
-- 仅取公开免费结构化数据，不携带登录态，不抓取付费内容与视频回放。
-- 未接入或无当期赛程的项目显示空态「联赛数据待接入」。
+国内网络可加镜像变量：
 
-## 打包产物
+```powershell
+$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"
+$env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-builder-binaries/"
+```
 
-PC 安装包 / 便携 exe / 绿色 zip 与安卓 APK 统一放在 `releases/`，作为 GitHub Release 附件上传，不纳入仓库源码。
+安卓（需 JDK 17 + Android SDK build-tools 34 + platform android-34；工程为手工构建链，不依赖 Gradle，产物在 `app-release/mobile/android/build/`）：
 
-## 已知遗留
+```powershell
+cd app-release/mobile/android
+powershell -File build.ps1 -Jdk "C:\path\to\jdk17" -Sdk "C:\path\to\sdk"
+```
 
-- 日职联、WTA、美网 / 温网 / 法网的腾讯赛事 ID 待有赛程时补录。
-- CBA 等腾讯源暂无投篮坐标与逐回合动作流；足球球员名中文化待统一。
-- 当前 APK 为 debug 签名，正式发布前替换自有 release 签名密钥。
+签名用工程内 `sportshub-debug.keystore`（口令 `sportshub2024`，alias `sportshub`），仅供自测分发。
+
+## 前端自检
+
+改任何前端代码后先跑：
+
+```bash
+node check_syntax.js
+```
+
+期望输出 `script blocks: 2 errors: 0`。
+
+## 版本
+
+当前 0.4.1，变更见 `docs/CHANGELOG.md`。
